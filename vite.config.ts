@@ -23,6 +23,9 @@ const BUILD_STAMP = new Date().toISOString().replace('T', ' ').slice(0, 16) + 'Z
 export default defineConfig({
   define: { __BUILD_STAMP__: JSON.stringify(BUILD_STAMP) },
   test: {
+    // The specs only. The default pattern also matches the RFC workflow's
+    // node:test file under .github, which vitest cannot run.
+    include: ['test/**/*.spec.ts'],
     define: { __BUILD_STAMP__: JSON.stringify('test') },
     testTimeout: 30_000,
     hookTimeout: 120_000,
