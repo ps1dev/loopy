@@ -537,6 +537,22 @@ view.onSeek = function (sample: number, mods: DragMods | null) {
   updateCursorInfo();
 };
 
+/* The tail every drag edit shares: clamp, mark dirty, push the selected loop to
+ * the engine and the inputs, then refresh the list numbers and redraw. */
+function applyLoopEdit(index: number): void {
+  const L = state.loops[index];
+  clampLoop(L);
+  state.dirty = true;
+  if (index === state.selected) {
+    syncEngineLoop();
+    $<HTMLInputElement>('loopstart').value = String(L.start);
+    $<HTMLInputElement>('loopend').value = String(L.end);
+    updateLoopReadouts();
+  }
+  renderLoopListLight();
+  view.requestDraw();
+}
+
 view.onDragPoint = function (index: number, edge: string, rawSample: number, mods: DragMods | null) {
   const L = state.loops[index];
   if (!L) return;
@@ -550,16 +566,7 @@ view.onDragPoint = function (index: number, edge: string, rawSample: number, mod
     const b = Math.max(L.start + 1, Math.min(rb.sample, state.frames));
     L.end = b - 1;
   }
-  clampLoop(L);
-  state.dirty = true;
-  if (index === state.selected) {
-    syncEngineLoop();
-    $<HTMLInputElement>('loopstart').value = String(L.start);
-    $<HTMLInputElement>('loopend').value = String(L.end);
-    updateLoopReadouts();
-  }
-  renderLoopListLight();
-  view.requestDraw();
+  applyLoopEdit(index);
 };
 
 view.onDragLoop = function (index: number, delta: number, mods: DragMods | null) {
@@ -571,16 +578,7 @@ view.onDragLoop = function (index: number, delta: number, mods: DragMods | null)
   const ns = Math.max(0, Math.min(r.sample, state.frames - len));
   L.start = ns;
   L.end = ns + len - 1;
-  clampLoop(L);
-  state.dirty = true;
-  if (index === state.selected) {
-    syncEngineLoop();
-    $<HTMLInputElement>('loopstart').value = String(L.start);
-    $<HTMLInputElement>('loopend').value = String(L.end);
-    updateLoopReadouts();
-  }
-  renderLoopListLight();
-  view.requestDraw();
+  applyLoopEdit(index);
 };
 
 /* Update just the numbers in the list, without rebuilding it - rebuilding

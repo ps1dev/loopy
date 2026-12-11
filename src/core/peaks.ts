@@ -18,34 +18,40 @@ export interface PeakLevel {
 /** One entry per channel, coarsest-last: `pyramid[channel][level]`. */
 export type PeakPyramid = PeakLevel[][];
 
+/** Min/max of one base bucket of `data`, written into `mn[i]` / `mx[i]`. */
+function fillBucket(data: Float32Array, i: number, mn: Float32Array, mx: Float32Array): void {
+  const s = i * BASE_BUCKET, e = Math.min(s + BASE_BUCKET, data.length);
+  let lo = Infinity, hi = -Infinity;
+  for (let j = s; j < e; j++) { const v = data[j]; if (v < lo) lo = v; if (v > hi) hi = v; }
+  if (lo === Infinity) { lo = 0; hi = 0; }
+  mn[i] = lo; mx[i] = hi;
+}
+
+/** The base level plus every halving above it, coarsest last. */
+function buildLevels(mn: Float32Array, mx: Float32Array): PeakLevel[] {
+  const levels: PeakLevel[] = [{ bucket: BASE_BUCKET, min: mn, max: mx }];
+  while (levels[levels.length - 1].min.length > 2) {
+    const prev = levels[levels.length - 1];
+    const m = Math.ceil(prev.min.length / 2);
+    const pmn = new Float32Array(m), pmx = new Float32Array(m);
+    for (let k = 0; k < m; k++) {
+      const a = k * 2, b = Math.min(a + 1, prev.min.length - 1);
+      pmn[k] = Math.min(prev.min[a], prev.min[b]);
+      pmx[k] = Math.max(prev.max[a], prev.max[b]);
+    }
+    levels.push({ bucket: prev.bucket * 2, min: pmn, max: pmx });
+  }
+  return levels;
+}
+
 export function buildPeaks(channels: Float32Array[]): PeakPyramid {
   const out: PeakPyramid = [];
   for (let c = 0; c < channels.length; c++) {
     const data = channels[c];
-    const levels: PeakLevel[] = [];
     const n = Math.ceil(data.length / BASE_BUCKET);
     const mn = new Float32Array(n), mx = new Float32Array(n);
-    for (let i = 0; i < n; i++) {
-      const s = i * BASE_BUCKET, e = Math.min(s + BASE_BUCKET, data.length);
-      let lo = Infinity, hi = -Infinity;
-      for (let j = s; j < e; j++) { const v = data[j]; if (v < lo) lo = v; if (v > hi) hi = v; }
-      if (lo === Infinity) { lo = 0; hi = 0; }
-      mn[i] = lo; mx[i] = hi;
-    }
-    levels.push({ bucket: BASE_BUCKET, min: mn, max: mx });
-
-    while (levels[levels.length - 1].min.length > 2) {
-      const prev = levels[levels.length - 1];
-      const m = Math.ceil(prev.min.length / 2);
-      const pmn = new Float32Array(m), pmx = new Float32Array(m);
-      for (let k = 0; k < m; k++) {
-        const a = k * 2, b = Math.min(a + 1, prev.min.length - 1);
-        pmn[k] = Math.min(prev.min[a], prev.min[b]);
-        pmx[k] = Math.max(prev.max[a], prev.max[b]);
-      }
-      levels.push({ bucket: prev.bucket * 2, min: pmn, max: pmx });
-    }
-    out.push(levels);
+    for (let i = 0; i < n; i++) fillBucket(data, i, mn, mx);
+    out.push(buildLevels(mn, mx));
   }
   return out;
 }
@@ -90,11 +96,7 @@ export async function buildPeaksAsync(
     const mn = new Float32Array(n), mx = new Float32Array(n);
 
     for (let i = 0; i < n; i++) {
-      const s = i * BASE_BUCKET, e = Math.min(s + BASE_BUCKET, data.length);
-      let lo = Infinity, hi = -Infinity;
-      for (let j = s; j < e; j++) { const v = data[j]; if (v < lo) lo = v; if (v > hi) hi = v; }
-      if (lo === Infinity) { lo = 0; hi = 0; }
-      mn[i] = lo; mx[i] = hi;
+      fillBucket(data, i, mn, mx);
       done++;
 
       // Check the clock every 256 buckets rather than every one: calling
@@ -109,19 +111,7 @@ export async function buildPeaksAsync(
       }
     }
 
-    const levels: PeakLevel[] = [{ bucket: BASE_BUCKET, min: mn, max: mx }];
-    while (levels[levels.length - 1].min.length > 2) {
-      const prev = levels[levels.length - 1];
-      const m = Math.ceil(prev.min.length / 2);
-      const pmn = new Float32Array(m), pmx = new Float32Array(m);
-      for (let k = 0; k < m; k++) {
-        const a = k * 2, b = Math.min(a + 1, prev.min.length - 1);
-        pmn[k] = Math.min(prev.min[a], prev.min[b]);
-        pmx[k] = Math.max(prev.max[a], prev.max[b]);
-      }
-      levels.push({ bucket: prev.bucket * 2, min: pmn, max: pmx });
-    }
-    out.push(levels);
+    out.push(buildLevels(mn, mx));
   }
   if (onProgress) onProgress(1);
   return out;
