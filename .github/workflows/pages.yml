@@ -32,7 +32,7 @@ jobs:
       - run: npm run test:unit
       - run: npm run build
       # The build is a single self-contained index.html, so dist/ is the site.
-      - uses: actions/upload-pages-artifact@v4
+      - uses: actions/upload-pages-artifact@v5
         with:
           path: dist
 
